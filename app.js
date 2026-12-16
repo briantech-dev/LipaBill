@@ -1,15 +1,8 @@
 const STORAGE_KEY = 'lipabill_qm_data_v1';
-const CLOUD_KEY = 'lipabill_qm_cloud_v1';
 const $ = s => document.querySelector(s);
 const money = n => 'KES ' + Number(n || 0).toLocaleString('en-KE', { maximumFractionDigits: 2 });
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => iso(new Date());
-
-function cleanApiUrl(raw) {
-  let u = String(raw || '').trim();
-  while (u.endsWith('/')) u = u.slice(0, -1);
-  return u;
-}
 
 const addDays = (s, n) => {
   const d = new Date(s + 'T12:00');
@@ -28,7 +21,6 @@ const addMonth = (s, day) => {
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 let data = {};
-let cloudSession = null;
 let view = 'home';
 let current = null;
 let editingCust = null;
@@ -37,7 +29,6 @@ let searchQ = '';
 
 function showNote(msg) {
   const box = $('#note-box');
-  if (!box) return;
   if (!msg) {
     box.hidden = true;
     return;
@@ -50,20 +41,9 @@ function loadLocal() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) data = JSON.parse(raw);
-  } catch (e) {}
-}
-
-function loadCloudSession() {
-  try {
-    const raw = localStorage.getItem(CLOUD_KEY);
-    if (raw) cloudSession = JSON.parse(raw);
-  } catch (e) {}
-}
-
-function saveCloudSession(sess) {
-  cloudSession = sess;
-  if (sess) localStorage.setItem(CLOUD_KEY, JSON.stringify(sess));
-  else localStorage.removeItem(CLOUD_KEY);
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 function persist() {
@@ -74,56 +54,14 @@ function persist() {
   }
 }
 
-async function syncFromCloud() {
-  const apiUrl = cleanApiUrl(biz().apiUrl);
-  if (!cloudSession || !apiUrl) return;
-  try {
-    const res = await fetch(apiUrl + '/api/sync/', {
-      headers: { 'Authorization': 'Bearer ' + cloudSession.token }
-    });
-    if (res.ok) {
-      const result = await res.json();
-      const savedApi = biz().apiUrl;
-      data = result.records || {};
-      if (savedApi) {
-        data.settings = { ...(data.settings || {}), kind: 'settings', apiUrl: savedApi };
-      }
-      persist();
-      render();
-    }
-  } catch (e) {}
-}
-
-async function pushRecordToCloud(action, recordId, payload = null) {
-  const apiUrl = cleanApiUrl(biz().apiUrl);
-  if (!cloudSession || !apiUrl) return;
-  try {
-    await fetch(apiUrl + '/api/sync/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + cloudSession.token
-      },
-      body: JSON.stringify({ action, record_id: recordId, payload })
-    });
-  } catch (e) {}
-}
-
 function save(id, obj) {
   data[id] = obj;
   persist();
-  pushRecordToCloud('save', id, obj);
 }
 
 function removeRecord(id) {
-  if (cloudSession && cloudSession.role !== 'OWNER') {
-    showNote('Access Denied: Only the Boss / Owner can delete records.');
-    return false;
-  }
   delete data[id];
   persist();
-  pushRecordToCloud('delete', id);
-  return true;
 }
 
 const all = k => Object.entries(data).filter(([, v]) => v && v.kind === k).map(([id, v]) => ({ id, ...v }));
@@ -154,13 +92,10 @@ function status(i) {
 const cust = i => data[i.customer] || { name: 'Unknown Customer', phone: '' };
 
 function normalizePhone(raw) {
-  let digits = '';
-  for (const ch of String(raw || '')) {
-    if (ch >= '0' && ch <= '9') digits += ch;
-  }
-  if (digits.startsWith('0')) digits = '254' + digits.slice(1);
-  if (digits.startsWith('7') || digits.startsWith('1')) digits = '254' + digits;
-  return digits;
+  let p = String(raw || '').replace(/\D/g, '');
+  if (p.startsWith('0')) p = '254' + p.slice(1);
+  if (p.startsWith('7') || p.startsWith('1')) p = '254' + p;
+  return p;
 }
 
 function formatPaymentInstructions(b) {
@@ -249,8 +184,8 @@ function calc() {
 
 function renderHome() {
   const inv = all('invoice').sort((a, b) => b.date.localeCompare(a.date));
-  $('#biz-title').textContent = (cloudSession ? cloudSession.shop_name : biz().name) || 'LipaBill';
-  $('#export-csv').hidden = inv.length === 0 || (cloudSession && cloudSession.role !== 'OWNER');
+  $('#biz-title').textContent = biz().name || 'LipaBill';
+  $('#export-csv').hidden = inv.length === 0;
 
   const owed = inv.reduce((a, i) => a + balance(i), 0);
   const overdue = inv.filter(i => status(i) === 'Overdue').reduce((a, i) => a + balance(i), 0);
@@ -338,3 +273,504 @@ function renderNew() {
   }
 
   $('#lines').innerHTML = '';
+  addLineRow();
+  calc();
+}
+
+function renderCatalog() {
+  const items = all('item');
+  const container = $('#cat-list');
+  container.innerHTML = '';
+  if (!items.length) {
+    container.appendChild(makeEl('div', 'card mu', 'No saved items yet.'));
+    return;
+  }
+  items.forEach(it => {
+    const card = makeEl('div', 'card row');
+    const left = makeEl('div');
+    left.append(makeEl('b', '', it.desc), makeEl('div', 'mu', money(it.price)));
+    const del = makeEl('button', 'danger sm', 'Delete');
+    del.dataset.delItem = it.id;
+    card.append(left, del);
+    container.appendChild(card);
+  });
+}
+
+function renderCustomers() {
+  const ed = editingCust ? data[editingCust] : null;
+  $('#cus-form-title').textContent = ed ? 'Edit Customer' : 'Add New Customer';
+  $('#cus-name').value = ed ? ed.name : '';
+  $('#cus-phone').value = ed ? (ed.phone || '') : '';
+  $('#cus-submit-btn').textContent = ed ? 'Update Customer' : 'Add Customer';
+  $('#cancel-edit').hidden = !ed;
+
+  const q = searchQ.toLowerCase();
+  const list = all('customer').filter(c => !q || c.name.toLowerCase().includes(q) || (c.phone || '').includes(q));
+  const container = $('#cus-list');
+  container.innerHTML = '';
+
+  if (!list.length) {
+    container.appendChild(makeEl('div', 'card mu', 'No customers found.'));
+    return;
+  }
+
+  list.forEach(c => {
+    const card = makeEl('div', 'card row');
+    const left = makeEl('div');
+    left.append(makeEl('b', '', c.name), makeEl('div', 'mu', c.phone || 'No phone number'));
+
+    const acts = makeEl('div', 'acts');
+    acts.style.margin = '0';
+    const edBtn = makeEl('button', 'sec sm', 'Edit');
+    edBtn.dataset.editCus = c.id;
+    const delBtn = makeEl('button', 'danger sm', 'Delete');
+    delBtn.dataset.delCus = c.id;
+
+    acts.append(edBtn, delBtn);
+    card.append(left, acts);
+    container.appendChild(card);
+  });
+}
+
+function updatePayFields(payType) {
+  $('#pay-num-box').hidden = payType === 'custom';
+  $('#pay-acc-box').hidden = payType !== 'paybill';
+  $('#pay-cus-box').hidden = payType !== 'custom';
+  if (payType === 'till') $('#pay-num-label').textContent = 'Till Number';
+  else if (payType === 'paybill') $('#pay-num-label').textContent = 'Paybill Business Number';
+  else if (payType === 'send') $('#pay-num-label').textContent = 'M-Pesa Phone Number';
+}
+
+function renderSettings() {
+  const b = biz();
+  const payType = b.payType || 'till';
+  $('#set-name').value = b.name || '';
+  $('#set-pin').value = b.pin || '';
+  $('#pay-type').value = payType;
+  $('#set-pay-num').value = b.payNumber || '';
+  $('#set-pay-acc').value = b.payAccount || '';
+  $('#set-pay-cus').value = b.pay || '';
+  $('#set-api-url').value = b.apiUrl || '';
+  updatePayFields(payType);
+}
+
+function renderView() {
+  const i = data[current];
+  if (!i) {
+    view = 'home';
+    render();
+    return;
+  }
+  const c = cust(i), b = biz();
+  const s = status(i);
+  const bal = balance(i);
+  const paid = paidAmount(i);
+  const payInstructions = formatPaymentInstructions(b);
+
+  const rec = $('#inv-receipt');
+  rec.innerHTML = '';
+
+  const topRow = makeEl('div', 'row');
+  const bizInfo = makeEl('div');
+  bizInfo.append(makeEl('h1', '', b.name || 'Your Business'));
+  if (b.pin) bizInfo.append(makeEl('div', 'mu', 'KRA PIN: ' + b.pin));
+  topRow.append(bizInfo, makeBadge(s));
+
+  rec.append(
+    topRow,
+    makeEl('h2', '', 'Invoice ' + i.number),
+    makeEl('div', '', 'Billed To: ' + c.name + (c.phone ? ' (' + c.phone + ')' : '')),
+    makeEl('div', 'mu', 'Issued: ' + i.date + ' · Due: ' + i.due),
+    makeEl('hr')
+  );
+
+  i.items.forEach(x => {
+    const r = makeEl('div', 'row');
+    r.style.margin = '4px 0';
+    r.append(makeEl('span', '', x.desc + ' × ' + x.qty), makeEl('span', '', money(x.qty * x.price)));
+    rec.appendChild(r);
+  });
+
+  rec.appendChild(makeEl('hr'));
+
+  if (i.vat) {
+    const rSub = makeEl('div', 'row mu');
+    rSub.append(makeEl('span', '', 'Subtotal'), makeEl('span', '', money(sub(i))));
+    const rVat = makeEl('div', 'row mu');
+    rVat.append(makeEl('span', '', 'VAT (16%)'), makeEl('span', '', money(total(i) - sub(i))));
+    rec.append(rSub, rVat);
+  }
+
+  const rTot = makeEl('div', 'row');
+  rTot.append(makeEl('b', '', 'Total'), makeEl('b', '', money(total(i))));
+  rec.appendChild(rTot);
+
+  if (paid > 0) {
+    const rPaid = makeEl('div', 'row ok');
+    rPaid.style.marginTop = '4px';
+    rPaid.append(makeEl('span', '', 'Amount Paid'), makeEl('span', '', '- ' + money(paid)));
+    rec.appendChild(rPaid);
+  }
+
+  if (bal > 0 && paid > 0) {
+    const rBal = makeEl('div', 'row bad');
+    rBal.style.marginTop = '4px';
+    rBal.append(makeEl('b', '', 'Balance Due'), makeEl('b', '', money(bal)));
+    rec.appendChild(rBal);
+  }
+
+  const payments = Array.isArray(i.payments) ? i.payments : (i.paid ? new Array({ date: i.paid.date, amount: total(i), ref: i.paid.ref }) : new Array());
+  if (payments.length) {
+    rec.append(makeEl('hr'), makeEl('div', 'mu', 'Payment History'));
+    payments.forEach(pm => {
+      const pr = makeEl('div', 'row mu');
+      pr.append(makeEl('span', '', pm.date + ' · Ref: ' + pm.ref), makeEl('span', '', money(pm.amount)));
+      rec.appendChild(pr);
+    });
+  }
+
+  if (payInstructions) {
+    const pEl = makeEl('p', '', 'Payment Details: ' + payInstructions);
+    pEl.style.marginBottom = '4px';
+    rec.appendChild(pEl);
+  }
+
+  rec.appendChild(makeEl('div', 'mu', 'Generated via LipaBill · Not an eTIMS tax invoice'));
+
+  // STK Push Box Setup
+  const stkBox = $('#stk-box');
+  stkBox.hidden = bal <= 0;
+  if (bal > 0) {
+    $('#stk-phone').value = normalizePhone(c.phone);
+    $('#stk-amt').value = bal;
+    $('#stk-status').hidden = true;
+    const hasApi = !!(b.apiUrl && b.apiUrl.trim());
+    const badge = $('#stk-mode-badge');
+    badge.textContent = hasApi ? 'Live API' : 'Demo Mode';
+    badge.className = 'badge ' + (hasApi ? 'badge-paid' : 'badge-partial');
+  }
+
+  const payForm = $('#pay-form');
+  payForm.hidden = bal <= 0;
+  if (bal > 0) $('#pay-amt').value = bal;
+
+  const msg = 'Hello ' + c.name + ', ' + (s === 'Overdue' ? 'a friendly reminder that ' : '') +
+    'invoice ' + i.number + ' from ' + (b.name || 'us') + ' for ' + money(total(i)) +
+    (paid > 0 && bal > 0 ? ' (Balance due: ' + money(bal) + ')' : '') +
+    ' is due on ' + i.due + '.' + (payInstructions ? '\n\nHow to pay:\n' + payInstructions : '');
+
+  $('#msg').value = msg;
+
+  const p = normalizePhone(c.phone);
+  const waBtn = $('#wa-btn');
+  waBtn.hidden = !p;
+  if (p) waBtn.href = 'https://wa.me' + p + '?text=' + encodeURIComponent(msg);
+
+  $('#stop').hidden = !i.next;
+}
+
+async function triggerStkPush() {
+  const inv = data[current];
+  if (!inv) return;
+  const phone = normalizePhone($('#stk-phone').value);
+  const amount = Math.round(+$('#stk-amt').value || 0);
+  const statusEl = $('#stk-status');
+  const btn = $('#send-stk');
+
+  if (!phone || phone.length < 12) {
+    statusEl.textContent = 'Please enter a valid Kenyan phone number (e.g. 254712345678).';
+    statusEl.hidden = false;
+    return;
+  }
+  if (amount < 1) {
+    statusEl.textContent = 'Amount must be at least KES 1.';
+    statusEl.hidden = false;
+    return;
+  }
+
+  const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
+  btn.disabled = true;
+  btn.textContent = '⏳ Sending Prompt to ' + phone + '...';
+  statusEl.hidden = false;
+
+  if (!apiUrl) {
+    statusEl.textContent = 'Simulating M-Pesa STK Push to ' + phone + ' for ' + money(amount) + '... Waiting for PIN entry...';
+    setTimeout(() => {
+      const demoRef = 'DEMO' + Math.random().toString(36).slice(2, 8).toUpperCase();
+      const existingPayments = Array.isArray(inv.payments) ? inv.payments : new Array();
+      save(current, {
+        ...inv,
+        payments: existingPayments.concat(new Array({ date: today(), amount, ref: demoRef }))
+      });
+      btn.disabled = false;
+      btn.textContent = '📲 Send M-Pesa PIN Prompt';
+      showNote('M-Pesa payment of ' + money(amount) + ' confirmed! Receipt: ' + demoRef);
+      renderView();
+    }, 2500);
+    return;
+  }
+
+  try {
+    statusEl.textContent = 'Requesting M-Pesa PIN pop-up on ' + phone + '...';
+    const res = await fetch(apiUrl + '/api/stk-push/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone,
+        amount,
+        invoice_number: inv.number,
+        account_ref: biz().payAccount || inv.number
+      })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Failed to initiate M-Pesa prompt');
+    statusEl.textContent = 'Prompt sent to ' + phone + '! Ask customer to enter their M-Pesa PIN. Checkout ID: ' + (result.CheckoutRequestID || 'Pending');
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📲 Send M-Pesa PIN Prompt';
+  }
+}
+
+function exportCSV() {
+  const invs = all('invoice');
+  if (!invs.length) return;
+  const rows = new Array(
+    new Array('Invoice #', 'Customer', 'Phone', 'Issue Date', 'Due Date', 'Status', 'Subtotal (KES)', 'VAT (KES)', 'Total (KES)', 'Paid (KES)', 'Balance (KES)')
+  );
+  invs.forEach(i => {
+    const c = cust(i);
+    const st = sub(i);
+    const tot = total(i);
+    const pd = paidAmount(i);
+    rows.push(new Array(
+      i.number, c.name, c.phone || '', i.date, i.due, status(i),
+      st, Math.round((tot - st) * 100) / 100, tot, pd, balance(i)
+    ));
+  });
+  const csvContent = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const blob = new Blob(new Array(csvContent), { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'LipaBill_Invoices_' + today() + '.csv';
+  link.click();
+}
+
+function render() {
+  document.querySelectorAll('.view').forEach(sec => {
+    sec.hidden = sec.id !== 'v-' + view;
+  });
+  document.querySelectorAll('#nav button').forEach(btn => {
+    const isOn = btn.dataset.go === view || (view === 'view' && btn.dataset.go === 'home');
+    btn.classList.toggle('on', isOn);
+  });
+
+  if (view === 'home') renderHome();
+  else if (view === 'new') renderNew();
+  else if (view === 'catalog') renderCatalog();
+  else if (view === 'customers') renderCustomers();
+  else if (view === 'settings') renderSettings();
+  else if (view === 'view') renderView();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, a.open');
+  if (!b) return;
+
+  if (b.dataset.go) {
+    showNote('');
+    view = b.dataset.go;
+    editingCust = null;
+    searchQ = '';
+    $('#search-inv').value = '';
+    $('#search-cus').value = '';
+    render();
+  }
+  if (b.dataset.filter) {
+    filter = b.dataset.filter;
+    renderHome();
+  }
+  if (b.dataset.open) {
+    showNote('');
+    current = b.dataset.open;
+    view = 'view';
+    render();
+  }
+  if (b.id === 'send-stk') {
+    triggerStkPush();
+  }
+  if (b.id === 'more') {
+    addLineRow();
+  }
+  if (b.classList.contains('rm-line')) {
+    if ($('#lines').children.length > 1) {
+      b.parentElement.remove();
+      calc();
+    }
+  }
+  if (b.id === 'add-cat-item') {
+    const sel = $('#cat-pick');
+    const item = sel ? data[sel.value] : null;
+    if (item) {
+      const firstLine = $('#lines .line');
+      const inputs = firstLine ? firstLine.querySelectorAll('input') : null;
+      if (inputs && !inputs.item(0).value && !inputs.item(2).value) {
+        inputs.item(0).value = item.desc;
+        inputs.item(2).value = item.price;
+      } else {
+        addLineRow(item.desc, 1, item.price);
+      }
+      sel.value = '';
+      calc();
+    }
+  }
+  if (b.id === 'copy') {
+    navigator.clipboard?.writeText($('#msg').value);
+    b.textContent = 'Copied ✓';
+
+        setTimeout(() => { b.textContent = 'Copy Message'; }, 2000);
+  }
+  if (b.id === 'print-inv') {
+    window.print();
+  }
+  if (b.id === 'export-csv') {
+    exportCSV();
+  }
+  if (b.id === 'del-inv') {
+    if (confirm('Delete this invoice permanently?')) {
+      removeRecord(current);
+      view = 'home';
+      showNote('Invoice deleted.');
+      render();
+    }
+  }
+  if (b.id === 'stop') {
+    const { id, ...c } = data[current];
+    save(current, { ...c, next: null });
+    showNote('Monthly repeat stopped.');
+    renderView();
+  }
+  if (b.dataset.delItem) {
+    removeRecord(b.dataset.delItem);
+    renderCatalog();
+  }
+  if (b.dataset.editCus) {
+    editingCust = b.dataset.editCus;
+    renderCustomers();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (b.id === 'cancel-edit') {
+    editingCust = null;
+    renderCustomers();
+  }
+  if (b.dataset.delCus) {
+    if (confirm('Delete this customer? Existing invoices will remain.')) {
+      removeRecord(b.dataset.delCus);
+      renderCustomers();
+    }
+  }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.closest('#inv')) calc();
+  if (e.target.id === 'search-inv') {
+    searchQ = e.target.value;
+    renderHome();
+  }
+  if (e.target.id === 'search-cus') {
+    searchQ = e.target.value;
+    renderCustomers();
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'pay-type') {
+    updatePayFields(e.target.value);
+  }
+});
+
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target;
+
+  if (f.id === 'cus') {
+    const id = editingCust || uid();
+    save(id, { kind: 'customer', name: f.name.value.trim(), phone: f.phone.value.trim() });
+    showNote(editingCust ? 'Customer updated.' : 'Customer added.');
+    editingCust = null;
+    f.reset();
+    renderCustomers();
+  }
+
+  if (f.id === 'cat-form') {
+    save(uid(), { kind: 'item', desc: f.desc.value.trim(), price: +f.price.value || 0 });
+    showNote('Item saved to catalog.');
+    f.reset();
+    renderCatalog();
+  }
+
+  if (f.id === 'set') {
+    const existing = biz();
+    save('settings', {
+      ...existing,
+      kind: 'settings',
+      name: f.name.value.trim(),
+      pin: f.pin.value.trim(),
+      payType: f.payType.value,
+      payNumber: f.payNumber.value.trim(),
+      payAccount: f.payAccount.value.trim(),
+      pay: f.pay.value.trim(),
+      apiUrl: f.apiUrl.value.trim()
+    });
+    showNote('Business settings saved.');
+  }
+
+  if (f.id === 'inv') {
+    const items = Array.from(f.querySelectorAll('.line')).map(r => {
+      const inputs = r.querySelectorAll('input');
+      return {
+        desc: inputs.item(0).value.trim(),
+        qty: +inputs.item(1).value || 1,
+        price: +inputs.item(2).value || 0
+      };
+    });
+    const date = today();
+    const term = Math.max(0, +f.term.value || 0);
+    const day = new Date().getDate();
+    const num = 'INV-' + String(all('invoice').length + 1).padStart(4, '0');
+    current = uid();
+    save(current, {
+      kind: 'invoice',
+      number: num,
+      customer: f.customer.value,
+      items,
+      vat: !!f.vat.value,
+      date,
+      term,
+      due: addDays(date, term),
+      day,
+      next: f.repeat.value ? addMonth(date, day) : null,
+      payments: new Array()
+    });
+    showNote('Invoice created.');
+    view = 'view';
+    render();
+  }
+
+  if (f.id === 'pay-form') {
+    const inv = data[current];
+    const amt = +f.amount.value || 0;
+    const ref = f.ref.value.trim().toUpperCase();
+    const existingPayments = Array.isArray(inv.payments) ? inv.payments : new Array();
+    const updatedPayments = existingPayments.concat(new Array({ date: today(), amount: amt, ref }));
+    save(current, { ...inv, payments: updatedPayments });
+    showNote('Payment of ' + money(amt) + ' recorded.');
+    f.reset();
+    renderView();
+  }
+});
+
+loadLocal();
+automate();
+render();
