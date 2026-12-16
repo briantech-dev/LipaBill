@@ -771,6 +771,134 @@ document.addEventListener('submit', e => {
   }
 });
 
+const CLOUD_KEY = 'lipabill_qm_cloud_v1';
+let cloudSession = null;
+
+function loadCloudSession() {
+  try {
+    const raw = localStorage.getItem(CLOUD_KEY);
+    if (raw) cloudSession = JSON.parse(raw);
+  } catch (e) {}
+}
+
+function saveCloudSession(sess) {
+  cloudSession = sess;
+  if (sess) localStorage.setItem(CLOUD_KEY, JSON.stringify(sess));
+  else localStorage.removeItem(CLOUD_KEY);
+}
+
+async function syncFromCloud() {
+  const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
+  if (!cloudSession || !apiUrl) return;
+  try {
+    const res = await fetch(apiUrl + '/api/sync/', {
+      headers: { 'Authorization': 'Bearer ' + cloudSession.token }
+    });
+    if (res.ok) {
+      const result = await res.json();
+      const savedApi = biz().apiUrl;
+      data = result.records || {};
+      if (savedApi) data.settings = { ...(data.settings || {}), kind: 'settings', apiUrl: savedApi };
+      persist();
+      render();
+    }
+  } catch (e) { console.error('Sync pull failed', e); }
+}
+
+async function pushRecordToCloud(action, recordId, payload = null) {
+  const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
+  if (!cloudSession || !apiUrl) return;
+  try {
+    await fetch(apiUrl + '/api/sync/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + cloudSession.token
+      },
+      body: JSON.stringify({ action, record_id: recordId, payload })
+    });
+  } catch (e) { console.error('Sync push failed', e); }
+}
+
+function save(id, obj) {
+  data[id] = obj;
+  persist();
+  pushRecordToCloud('save', id, obj);
+}
+
+function removeRecord(id) {
+  if (cloudSession && cloudSession.role !== 'OWNER') {
+    showNote('Access Denied: Only the Boss / Owner can delete records.');
+    return false;
+  }
+  delete data[id];
+  persist();
+  pushRecordToCloud('delete', id);
+  return true;
+}
+
 loadLocal();
 automate();
 render();
+// Inside renderSettings(), add this at the bottom of the function:
+  const isLoggedIn = !!cloudSession;
+  $('#cloud-login-form').hidden = isLoggedIn;
+  $('#cloud-active-box').hidden = !isLoggedIn;
+  const badge = $('#cloud-badge');
+  badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
+  badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
+  if (isLoggedIn) {
+    $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
+  }
+// Inside document.addEventListener('submit', async e => { ... }):
+  if (f.id === 'cloud-login-form') {
+    const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
+    if (!apiUrl) {
+      showNote('Enter your Backend API Base URL above and Save Settings first.');
+      return;
+    }
+    try {
+      const res = await fetch(apiUrl + '/api/login/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: f.username.value.trim(), password: f.password.value.trim() })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || 'Login failed');
+      saveCloudSession({
+        token: result.token,
+        role: result.role,
+        shop_name: result.shop_name,
+        username: result.username
+      });
+      data = result.records || {};
+      data.settings = { ...(data.settings || {}), kind: 'settings', apiUrl };
+      persist();
+      f.reset();
+      showNote('Logged in as ' + result.role + ' (' + result.shop_name + ')!');
+      renderSettings();
+    } catch (err) {
+      showNote('Login Error: ' + err.message);
+    }
+  }
+
+// Inside document.addEventListener('click', ...):
+  if (b.id === 'sync-now') {
+    syncFromCloud().then(() => showNote('Data synced from cloud!'));
+  }
+  if (b.id === 'cloud-logout') {
+    saveCloudSession(null);
+    showNote('Logged out of cloud sync.');
+    renderSettings();
+  }
+
+// At the very bottom of app.js:
+loadLocal();
+loadCloudSession();
+automate();
+render();
+if (cloudSession) {
+  syncFromCloud();
+  setInterval(syncFromCloud, 15000); // Auto-syncs every 15 seconds for Boss & Cashier
+}
+
