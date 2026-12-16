@@ -50,9 +50,7 @@ function loadLocal() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) data = JSON.parse(raw);
-  } catch (e) {
-    console.error(e);
-  }
+  } catch (e) {}
 }
 
 function loadCloudSession() {
@@ -93,9 +91,7 @@ async function syncFromCloud() {
       persist();
       render();
     }
-  } catch (e) {
-    console.error('Sync pull failed', e);
-  }
+  } catch (e) {}
 }
 
 async function pushRecordToCloud(action, recordId, payload = null) {
@@ -110,9 +106,7 @@ async function pushRecordToCloud(action, recordId, payload = null) {
       },
       body: JSON.stringify({ action, record_id: recordId, payload })
     });
-  } catch (e) {
-    console.error('Sync push failed', e);
-  }
+  } catch (e) {}
 }
 
 function save(id, obj) {
@@ -252,6 +246,7 @@ function calc() {
   });
   $('#tot').textContent = 'Total: ' + money(s * (f.vat.value ? 1.16 : 1));
 }
+
 function renderHome() {
   const inv = all('invoice').sort((a, b) => b.date.localeCompare(a.date));
   $('#biz-title').textContent = (cloudSession ? cloudSession.shop_name : biz().name) || 'LipaBill';
@@ -343,201 +338,3 @@ function renderNew() {
   }
 
   $('#lines').innerHTML = '';
-  addLineRow();
-  calc();
-}
-
-function renderCatalog() {
-  const items = all('item');
-  const container = $('#cat-list');
-  container.innerHTML = '';
-  if (!items.length) {
-    container.appendChild(makeEl('div', 'card mu', 'No saved items yet.'));
-    return;
-  }
-  const isCashier = cloudSession && cloudSession.role !== 'OWNER';
-  items.forEach(it => {
-    const card = makeEl('div', 'card row');
-    const left = makeEl('div');
-    left.append(makeEl('b', '', it.desc), makeEl('div', 'mu', money(it.price)));
-    card.appendChild(left);
-    if (!isCashier) {
-      const del = makeEl('button', 'danger sm', 'Delete');
-      del.dataset.delItem = it.id;
-      card.appendChild(del);
-    }
-    container.appendChild(card);
-  });
-}
-
-function renderCustomers() {
-  const ed = editingCust ? data[editingCust] : null;
-  $('#cus-form-title').textContent = ed ? 'Edit Customer' : 'Add New Customer';
-  $('#cus-name').value = ed ? ed.name : '';
-  $('#cus-phone').value = ed ? (ed.phone || '') : '';
-  $('#cus-submit-btn').textContent = ed ? 'Update Customer' : 'Add Customer';
-  $('#cancel-edit').hidden = !ed;
-
-  const q = searchQ.toLowerCase();
-  const list = all('customer').filter(c => !q || c.name.toLowerCase().includes(q) || (c.phone || '').includes(q));
-  const container = $('#cus-list');
-  container.innerHTML = '';
-
-  if (!list.length) {
-    container.appendChild(makeEl('div', 'card mu', 'No customers found.'));
-    return;
-  }
-
-  const isCashier = cloudSession && cloudSession.role !== 'OWNER';
-  list.forEach(c => {
-    const card = makeEl('div', 'card row');
-    const left = makeEl('div');
-    left.append(makeEl('b', '', c.name), makeEl('div', 'mu', c.phone || 'No phone number'));
-
-    const acts = makeEl('div', 'acts');
-    acts.style.margin = '0';
-    const edBtn = makeEl('button', 'sec sm', 'Edit');
-    edBtn.dataset.editCus = c.id;
-    acts.appendChild(edBtn);
-
-    if (!isCashier) {
-      const delBtn = makeEl('button', 'danger sm', 'Delete');
-      delBtn.dataset.delCus = c.id;
-      acts.appendChild(delBtn);
-    }
-
-    card.append(left, acts);
-    container.appendChild(card);
-  });
-}
-
-function updatePayFields(payType) {
-  $('#pay-num-box').hidden = payType === 'custom';
-  $('#pay-acc-box').hidden = payType !== 'paybill';
-  $('#pay-cus-box').hidden = payType !== 'custom';
-  if (payType === 'till') $('#pay-num-label').textContent = 'Till Number';
-  else if (payType === 'paybill') $('#pay-num-label').textContent = 'Paybill Business Number';
-  else if (payType === 'send') $('#pay-num-label').textContent = 'M-Pesa Phone Number';
-}
-
-function renderSettings() {
-  const b = biz();
-  const payType = b.payType || 'till';
-  $('#set-name').value = b.name || '';
-  $('#set-pin').value = b.pin || '';
-  $('#pay-type').value = payType;
-  $('#set-pay-num').value = b.payNumber || '';
-  $('#set-pay-acc').value = b.payAccount || '';
-  $('#set-pay-cus').value = b.pay || '';
-  $('#set-api-url').value = b.apiUrl || '';
-  updatePayFields(payType);
-
-  const loginForm = $('#cloud-login-form');
-  const activeBox = $('#cloud-active-box');
-  const badge = $('#cloud-badge');
-  if (loginForm && activeBox && badge) {
-    const isLoggedIn = !!cloudSession;
-    loginForm.hidden = isLoggedIn;
-    activeBox.hidden = !isLoggedIn;
-    badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
-    badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
-    if (isLoggedIn) {
-      $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
-    }
-  }
-}
-
-function renderView() {
-  const i = data[current];
-  if (!i) {
-    view = 'home';
-    render();
-    return;
-  }
-  const c = cust(i), b = biz();
-  const s = status(i);
-  const bal = balance(i);
-  const paid = paidAmount(i);
-  const payInstructions = formatPaymentInstructions(b);
-
-  $('#del-inv').hidden = !!(cloudSession && cloudSession.role !== 'OWNER');
-
-  const rec = $('#inv-receipt');
-  rec.innerHTML = '';
-
-  const topRow = makeEl('div', 'row');
-  const bizInfo = makeEl('div');
-  bizInfo.append(makeEl('h1', '', b.name || 'Your Business'));
-  if (b.pin) bizInfo.append(makeEl('div', 'mu', 'KRA PIN: ' + b.pin));
-  topRow.append(bizInfo, makeBadge(s));
-
-  rec.append(
-    topRow,
-    makeEl('h2', '', 'Invoice ' + i.number),
-    makeEl('div', '', 'Billed To: ' + c.name + (c.phone ? ' (' + c.phone + ')' : '')),
-    makeEl('div', 'mu', 'Issued: ' + i.date + ' · Due: ' + i.due),
-    makeEl('hr')
-  );
-
-  i.items.forEach(x => {
-    const r = makeEl('div', 'row');
-    r.style.margin = '4px 0';
-    r.append(makeEl('span', '', x.desc + ' × ' + x.qty), makeEl('span', '', money(x.qty * x.price)));
-    rec.appendChild(r);
-  });
-
-  rec.appendChild(makeEl('hr'));
-
-  if (i.vat) {
-    const rSub = makeEl('div', 'row mu');
-    rSub.append(makeEl('span', '', 'Subtotal'), makeEl('span', '', money(sub(i))));
-    const rVat = makeEl('div', 'row mu');
-    rVat.append(makeEl('span', '', 'VAT (16%)'), makeEl('span', '', money(total(i) - sub(i))));
-    rec.append(rSub, rVat);
-  }
-
-  const rTot = makeEl('div', 'row');
-  rTot.append(makeEl('b', '', 'Total'), makeEl('b', '', money(total(i))));
-  rec.appendChild(rTot);
-
-  if (paid > 0) {
-    const rPaid = makeEl('div', 'row ok');
-    rPaid.style.marginTop = '4px';
-    rPaid.append(makeEl('span', '', 'Amount Paid'), makeEl('span', '', '- ' + money(paid)));
-    rec.appendChild(rPaid);
-  }
-
-  if (bal > 0 && paid > 0) {
-    const rBal = makeEl('div', 'row bad');
-    rBal.style.marginTop = '4px';
-    rBal.append(makeEl('b', '', 'Balance Due'), makeEl('b', '', money(bal)));
-    rec.appendChild(rBal);
-  }
-
-  const payments = Array.isArray(i.payments) ? i.payments : (i.paid ? new Array({ date: i.paid.date, amount: total(i), ref: i.paid.ref }) : new Array());
-  if (payments.length) {
-    rec.append(makeEl('hr'), makeEl('div', 'mu', 'Payment History'));
-    payments.forEach(pm => {
-      const pr = makeEl('div', 'row mu');
-      pr.append(makeEl('span', '', pm.date + ' · Ref: ' + pm.ref), makeEl('span', '', money(pm.amount)));
-      rec.appendChild(pr);
-    });
-  }
-
-  if (payInstructions) {
-    const pEl = makeEl('p', '', 'Payment Details: ' + payInstructions);
-    pEl.style.marginBottom = '4px';
-    rec.appendChild(pEl);
-  }
-
-  rec.appendChild(makeEl('div', 'mu', 'Generated via LipaBill · Not an eTIMS tax invoice'));
-
-  const stkBox = $('#stk-box');
-  stkBox.hidden = bal <= 0;
-  if (bal > 0) {
-    $('#stk-phone').value = normalizePhone(c.phone);
-    $('#stk-amt').value = Math.ceil(bal);
-    $('#stk-status').hidden = true;
-    const hasApi = !!cleanApiUrl(b.apiUrl);
-    const badge = $('#stk-mode-badge');
-    badge.textContent = hasApi ? 'Live API' : 'Demo Mode';
