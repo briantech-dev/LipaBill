@@ -14,7 +14,7 @@
     <section id="v-home" class="view">
       <div class="row">
         <h1 id="biz-title">LipaBill</h1>
-        <button class="sec sm" id="export-csv" hidden>Export CSV</button>
+        <button type="button" class="sec sm" id="export-csv" hidden>Export CSV</button>
       </div>
       <div class="stats">
         <div class="card"><span class="mu">Owed to you</span><b id="stat-owed">KES 0</b></div>
@@ -23,11 +23,11 @@
       </div>
       <input type="search" id="search-inv" placeholder="Search by customer or invoice #...">
       <div class="acts" id="filter-bar">
-        <button class="sm" data-filter="all">All</button>
-        <button class="sm sec" data-filter="Unpaid">Unpaid</button>
-        <button class="sm sec" data-filter="Partial">Partial</button>
-        <button class="sm sec" data-filter="Overdue">Overdue</button>
-        <button class="sm sec" data-filter="Paid">Paid</button>
+        <button type="button" class="sm" data-filter="all">All</button>
+        <button type="button" class="sm sec" data-filter="Unpaid">Unpaid</button>
+        <button type="button" class="sm sec" data-filter="Partial">Partial</button>
+        <button type="button" class="sm sec" data-filter="Overdue">Overdue</button>
+        <button type="button" class="sm sec" data-filter="Paid">Paid</button>
       </div>
       <div id="inv-list"></div>
     </section>
@@ -141,21 +141,21 @@
         </div>
 
         <hr>
-        <h2>M-Pesa STK Push Backend (Optional)</h2>
-        <label>Backend API Base URL (Leave blank for Demo Mode)</label>
-        <input name="apiUrl" id="set-api-url" placeholder="e.g. http://127.0.0.1:8000">
+        <h2>M-Pesa STK Push Backend</h2>
+        <label>Backend API Base URL</label>
+        <input name="apiUrl" id="set-api-url" placeholder="e.g. https://pythonanywhere.com">
 
         <div class="acts"><button type="submit">Save Settings</button></div>
       </form>
-    </section>
 
-          <div class="card" id="cloud-box">
+      <!-- BOSS & CASHIER CLOUD SYNC -->
+      <div class="card" id="cloud-box">
         <div class="row">
           <h2 style="margin:0">Business Pro Cloud Sync</h2>
           <span class="badge badge-unpaid" id="cloud-badge">Offline Mode</span>
         </div>
         <p class="mu" style="margin:6px 0 10px">Log in to sync live across Boss and Cashier devices.</p>
-        
+
         <form id="cloud-login-form">
           <label>Staff / Owner Username</label>
           <input name="username" id="cloud-user" placeholder="e.g. boss or cashier1" required>
@@ -172,7 +172,7 @@
           </div>
         </div>
       </div>
-
+    </section>
 
     <!-- SINGLE INVOICE VIEW -->
     <section id="v-view" class="view" hidden>
@@ -192,7 +192,7 @@
           <h2 style="margin:0">Instant M-Pesa Prompt (STK Push)</h2>
           <span class="badge badge-unpaid" id="stk-mode-badge">Demo Mode</span>
         </div>
-        <p class="mu" id="stk-desc" style="margin:6px 0 10px">Send a direct M-Pesa PIN pop-up to the customer's phone.</p>
+        <p class="mu" style="margin:6px 0 10px">Send a direct M-Pesa PIN pop-up to the customer's phone.</p>
         <div class="row">
           <div style="flex:1">
             <label>Customer M-Pesa Phone</label>
@@ -232,22 +232,3 @@
         <div class="acts">
           <a class="btn" id="wa-btn" target="_blank" rel="noopener">Send on WhatsApp</a>
           <button type="button" class="sec" id="copy">Copy Message</button>
-          <button type="button" class="sec" id="stop" hidden>Stop Monthly Repeat</button>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="qm-footer">Built by <strong>QuantuMorphic Technologies</strong></footer>
-
-  <nav id="nav">
-    <button class="on" data-go="home"><span>📄</span><span>Invoices</span></button>
-    <button data-go="new"><span>➕</span><span>+ Invoice</span></button>
-    <button data-go="catalog"><span>🏷️</span><span>Catalog</span></button>
-    <button data-go="customers"><span>👥</span><span>Clients</span></button>
-    <button data-go="settings"><span>⚙️</span><span>Settings</span></button>
-  </nav>
-
-  <script src="app.js"></script>
-</body>
-</html>
