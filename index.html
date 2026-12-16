@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LipaBill Invoicing — QuantuMorphic Technologies</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <div id="note-box" class="note no-print" hidden></div>
+
+    <!-- HOME VIEW -->
+    <section id="v-home" class="view">
+      <div class="row">
+        <h1 id="biz-title">LipaBill</h1>
+        <button class="sec sm" id="export-csv" hidden>Export CSV</button>
+      </div>
+      <div class="stats">
+        <div class="card"><span class="mu">Owed to you</span><b id="stat-owed">KES 0</b></div>
+        <div class="card"><span class="mu">Overdue</span><b class="bad" id="stat-over">KES 0</b></div>
+        <div class="card"><span class="mu">Collected</span><b class="ok" id="stat-paid">KES 0</b></div>
+      </div>
+      <input type="search" id="search-inv" placeholder="Search by customer or invoice #...">
+      <div class="acts" id="filter-bar">
+        <button class="sm" data-filter="all">All</button>
+        <button class="sm sec" data-filter="Unpaid">Unpaid</button>
+        <button class="sm sec" data-filter="Partial">Partial</button>
+        <button class="sm sec" data-filter="Overdue">Overdue</button>
+        <button class="sm sec" data-filter="Paid">Paid</button>
+      </div>
+      <div id="inv-list"></div>
+    </section>
+
+    <!-- NEW INVOICE VIEW -->
+    <section id="v-new" class="view" hidden>
+      <h1>New invoice</h1>
+      <div id="no-cust-msg" class="card" hidden>
+        You need at least one customer before creating an invoice.
+        <div class="acts"><button type="button" data-go="customers">Add a Customer</button></div>
+      </div>
+      <form id="inv">
+        <label>Customer</label>
+        <select name="customer" id="inv-cust"></select>
+
+        <div id="cat-picker-box" hidden>
+          <label>Quick-add from Saved Catalog</label>
+          <div class="row">
+            <select id="cat-pick"></select>
+            <button type="button" class="sec" id="add-cat-item">Insert</button>
+          </div>
+        </div>
+
+        <label>Line Items (Description, Qty, Unit Price)</label>
+        <div id="lines"></div>
+        <button type="button" class="sec sm" id="more">+ Add Blank Line</button>
+
+        <div class="row">
+          <div style="flex:1">
+            <label>VAT (16%)</label>
+            <select name="vat">
+              <option value="">No VAT</option>
+              <option value="1">Add 16% VAT</option>
+            </select>
+          </div>
+          <div style="flex:1">
+            <label>Payment Terms (Days)</label>
+            <input name="term" type="number" min="0" max="365" value="7" required>
+          </div>
+        </div>
+
+        <label>Recurring Schedule</label>
+        <select name="repeat">
+          <option value="">One-time invoice</option>
+          <option value="1">Repeat every month</option>
+        </select>
+
+        <h2 id="tot">Total: KES 0</h2>
+        <button type="submit" style="width:100%">Create &amp; Save Invoice</button>
+      </form>
+    </section>
+
+    <!-- CATALOG VIEW -->
+    <section id="v-catalog" class="view" hidden>
+      <h1>Item &amp; Service Catalog</h1>
+      <p class="mu">Save frequent products or services here to auto-fill invoices in one tap.</p>
+      <form id="cat-form" class="card">
+        <label>Item or Service Description</label>
+        <input name="desc" placeholder="e.g. Consultation Fee / Haircut / Delivery" required>
+        <label>Default Unit Price (KES)</label>
+        <input name="price" type="number" min="0" step="any" placeholder="1500" required>
+        <div class="acts"><button type="submit">Save to Catalog</button></div>
+      </form>
+      <div id="cat-list"></div>
+    </section>
+
+    <!-- CUSTOMERS VIEW -->
+    <section id="v-customers" class="view" hidden>
+      <h1>Customers</h1>
+      <form id="cus" class="card">
+        <h2 id="cus-form-title">Add New Customer</h2>
+        <label>Customer / Business Name</label>
+        <input name="name" id="cus-name" required>
+        <label>WhatsApp / Phone (e.g. 0712 345678)</label>
+        <input name="phone" id="cus-phone" inputmode="tel">
+        <div class="acts">
+          <button type="submit" id="cus-submit-btn">Add Customer</button>
+          <button type="button" class="sec" id="cancel-edit" hidden>Cancel</button>
+        </div>
+      </form>
+      <input type="search" id="search-cus" placeholder="Search customers..." style="margin-bottom:8px">
+      <div id="cus-list"></div>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section id="v-settings" class="view" hidden>
+      <h1>Business Settings</h1>
+      <form id="set" class="card">
+        <label>Your Business Name</label>
+        <input name="name" id="set-name" placeholder="e.g. QuantuMorphic Technologies">
+        <label>KRA PIN (Optional)</label>
+        <input name="pin" id="set-pin" placeholder="e.g. P051234567X">
+        <label>M-Pesa Payment Method</label>
+        <select name="payType" id="pay-type">
+          <option value="till">M-Pesa Buy Goods (Till Number)</option>
+          <option value="paybill">M-Pesa Paybill + Account</option>
+          <option value="send">M-Pesa Send Money (Phone)</option>
+          <option value="custom">Custom Payment Instructions</option>
+        </select>
+        <div id="pay-num-box">
+          <label id="pay-num-label">Till Number</label>
+          <input name="payNumber" id="set-pay-num" placeholder="e.g. 123456">
+        </div>
+        <div id="pay-acc-box" hidden>
+          <label>Account Number (or leave blank to use Invoice #)</label>
+          <input name="payAccount" id="set-pay-acc" placeholder="e.g. Business Name">
+        </div>
+        <div id="pay-cus-box" hidden>
+          <label>Custom Payment Instructions</label>
+          <input name="pay" id="set-pay-cus" placeholder="e.g. Bank or M-Pesa details">
+        </div>
+
+        <hr>
+        <h2>M-Pesa STK Push Backend (Optional)</h2>
+        <label>Backend API Base URL (Leave blank for Demo Mode)</label>
+        <input name="apiUrl" id="set-api-url" placeholder="e.g. http://127.0.0.1:8000">
+
+        <div class="acts"><button type="submit">Save Settings</button></div>
+      </form>
+    </section>
+
+    <!-- SINGLE INVOICE VIEW -->
+    <section id="v-view" class="view" hidden>
+      <div class="row no-print">
+        <button type="button" class="sec sm" data-go="home">← Back</button>
+        <div class="acts" style="margin:0">
+          <button type="button" class="sec sm" id="print-inv">Print / Save PDF</button>
+          <button type="button" class="danger sm" id="del-inv">Delete</button>
+        </div>
+      </div>
+
+      <div class="card" id="inv-receipt"></div>
+
+      <!-- DIRECT M-PESA STK PUSH CARD -->
+      <div id="stk-box" class="card no-print" hidden>
+        <div class="row">
+          <h2 style="margin:0">Instant M-Pesa Prompt (STK Push)</h2>
+          <span class="badge badge-unpaid" id="stk-mode-badge">Demo Mode</span>
+        </div>
+        <p class="mu" id="stk-desc" style="margin:6px 0 10px">Send a direct M-Pesa PIN pop-up to the customer's phone.</p>
+        <div class="row">
+          <div style="flex:1">
+            <label>Customer M-Pesa Phone</label>
+            <input type="tel" id="stk-phone" placeholder="254712345678">
+          </div>
+          <div style="flex:1">
+            <label>Amount to Prompt (KES)</label>
+            <input type="number" id="stk-amt" min="1" step="any">
+          </div>
+        </div>
+        <div id="stk-status" class="note" style="margin-top:10px" hidden></div>
+        <div class="acts">
+          <button type="button" id="send-stk" style="width:100%;background:#0d9488;border-color:#0d9488;color:#fff">
+            📲 Send M-Pesa PIN Prompt
+          </button>
+        </div>
+      </div>
+
+      <form id="pay-form" class="card no-print" hidden>
+        <h2>Manual M-Pesa / Cash Entry</h2>
+        <div class="row">
+          <div style="flex:1">
+            <label>Amount Paid (KES)</label>
+            <input name="amount" id="pay-amt" type="number" min="1" step="any" required>
+          </div>
+          <div style="flex:1">
+            <label>M-Pesa Code / Ref</label>
+            <input name="ref" placeholder="e.g. QWE123RTY4" required>
+          </div>
+        </div>
+        <div class="acts"><button type="submit" class="sec">Save Manual Payment</button></div>
+      </form>
+
+      <div class="no-print">
+        <label for="msg">WhatsApp / SMS Reminder Message</label>
+        <textarea id="msg" rows="4" readonly></textarea>
+        <div class="acts">
+          <a class="btn" id="wa-btn" target="_blank" rel="noopener">Send on WhatsApp</a>
+          <button type="button" class="sec" id="copy">Copy Message</button>
+          <button type="button" class="sec" id="stop" hidden>Stop Monthly Repeat</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="qm-footer">Built by <strong>QuantuMorphic Technologies</strong></footer>
+
+  <nav id="nav">
+    <button class="on" data-go="home"><span>📄</span><span>Invoices</span></button>
+    <button data-go="new"><span>➕</span><span>+ Invoice</span></button>
+    <button data-go="catalog"><span>🏷️</span><span>Catalog</span></button>
+    <button data-go="customers"><span>👥</span><span>Clients</span></button>
+    <button data-go="settings"><span>⚙️</span><span>Settings</span></button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
