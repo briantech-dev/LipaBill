@@ -751,6 +751,16 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('submit', e => {
+
+  const isLoggedIn = !!cloudSession;
+  $('#cloud-login-form').hidden = isLoggedIn;
+  $('#cloud-active-box').hidden = !isLoggedIn;
+  const badge = $('#cloud-badge');
+  badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
+  badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
+  if (isLoggedIn) {
+    $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
+  }
   e.preventDefault();
   const f = e.target;
 
