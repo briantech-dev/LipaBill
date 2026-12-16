@@ -28,9 +28,8 @@
   }
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -57,16 +56,8 @@ main {
   font-weight: 600;
 }
 
-h1 {
-  font-size: 22px;
-  margin: 0 0 12px;
-  letter-spacing: -0.02em;
-}
-
-h2 {
-  font-size: 16px;
-  margin: 16px 0 8px;
-}
+h1 { font-size: 22px; margin: 0 0 12px; letter-spacing: -0.02em; }
+h2 { font-size: 16px; margin: 16px 0 8px; }
 
 .card {
   background: var(--card);
@@ -84,11 +75,7 @@ h2 {
   align-items: center;
 }
 
-.mu {
-  color: var(--mu);
-  font-size: 13px;
-}
-
+.mu { color: var(--mu); font-size: 13px; }
 .bad { color: var(--bad); }
 .ok { color: var(--ok); }
 
@@ -144,22 +131,9 @@ button, .btn {
   gap: 6px;
 }
 
-.sec {
-  background: transparent;
-  color: var(--tx);
-  border-color: var(--ln);
-}
-
-.danger {
-  background: transparent;
-  color: var(--bad);
-  border-color: var(--bad);
-}
-
-.sm {
-  padding: 6px 10px;
-  font-size: 13px;
-}
+.sec { background: transparent; color: var(--tx); border-color: var(--ln); }
+.danger { background: transparent; color: var(--bad); border-color: var(--bad); }
+.sm { padding: 6px 10px; font-size: 13px; }
 
 .acts {
   display: flex;
@@ -175,17 +149,8 @@ button, .btn {
   margin-bottom: 12px;
 }
 
-.stats .card {
-  margin: 0;
-  padding: 10px;
-}
-
-.stats b {
-  display: block;
-  font-size: 15px;
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-}
+.stats .card { margin: 0; padding: 10px; }
+.stats b { display: block; font-size: 15px; margin-top: 2px; overflow-wrap: anywhere; }
 
 .line {
   display: grid;
@@ -195,9 +160,7 @@ button, .btn {
   align-items: center;
 }
 
-.line button {
-  padding: 8px 0;
-}
+.line button { padding: 8px 0; }
 
 hr {
   border: 0;
@@ -249,7 +212,6 @@ a.open {
   font-size: 13px;
 }
 
-/* Print / PDF Styling */
 @media print {
   body { background: #fff; color: #000; }
   nav, .no-print, .acts, label[for="msg"], #msg { display: none !important; }
