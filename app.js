@@ -46,72 +46,23 @@ function loadLocal() {
   }
 }
 
-const CLOUD_KEY = 'lipabill_qm_cloud_v1';
-let cloudSession = null;
-
-function loadCloudSession() {
+function persist() {
   try {
-    const raw = localStorage.getItem(CLOUD_KEY);
-    if (raw) cloudSession = JSON.parse(raw);
-  } catch (e) {}
-}
-
-function saveCloudSession(sess) {
-  cloudSession = sess;
-  if (sess) localStorage.setItem(CLOUD_KEY, JSON.stringify(sess));
-  else localStorage.removeItem(CLOUD_KEY);
-}
-
-async function syncFromCloud() {
-  const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
-  if (!cloudSession || !apiUrl) return;
-  try {
-    const res = await fetch(apiUrl + '/api/sync/', {
-      headers: { 'Authorization': 'Bearer ' + cloudSession.token }
-    });
-    if (res.ok) {
-      const result = await res.json();
-      const savedApi = biz().apiUrl;
-      data = result.records || {};
-      if (savedApi) data.settings = { ...(data.settings || {}), kind: 'settings', apiUrl: savedApi };
-      persist();
-      render();
-    }
-  } catch (e) { console.error('Sync pull failed', e); }
-}
-
-async function pushRecordToCloud(action, recordId, payload = null) {
-  const apiUrl = (biz().apiUrl || '').trim().replace(/\/$/, '');
-  if (!cloudSession || !apiUrl) return;
-  try {
-    await fetch(apiUrl + '/api/sync/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + cloudSession.token
-      },
-      body: JSON.stringify({ action, record_id: recordId, payload })
-    });
-  } catch (e) { console.error('Sync push failed', e); }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    showNote('Storage limit reached. Export CSV to back up your data.');
+  }
 }
 
 function save(id, obj) {
   data[id] = obj;
   persist();
-  pushRecordToCloud('save', id, obj);
 }
 
 function removeRecord(id) {
-  if (cloudSession && cloudSession.role !== 'OWNER') {
-    showNote('Access Denied: Only the Boss / Owner can delete records.');
-    return false;
-  }
   delete data[id];
   persist();
-  pushRecordToCloud('delete', id);
-  return true;
 }
-
 
 const all = k => Object.entries(data).filter(([, v]) => v && v.kind === k).map(([id, v]) => ({ id, ...v }));
 const biz = () => data.settings || {};
@@ -401,17 +352,6 @@ function renderSettings() {
   $('#set-pay-cus').value = b.pay || '';
   $('#set-api-url').value = b.apiUrl || '';
   updatePayFields(payType);
-  // Inside renderSettings(), add this at the bottom of the function:
-  const isLoggedIn = !!cloudSession;
-  $('#cloud-login-form').hidden = isLoggedIn;
-  $('#cloud-active-box').hidden = !isLoggedIn;
-  const badge = $('#cloud-badge');
-  badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
-  badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
-  if (isLoggedIn) {
-    $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
-  }
-
 }
 
 function renderView() {
@@ -751,16 +691,6 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('submit', e => {
-
-  const isLoggedIn = !!cloudSession;
-  $('#cloud-login-form').hidden = isLoggedIn;
-  $('#cloud-active-box').hidden = !isLoggedIn;
-  const badge = $('#cloud-badge');
-  badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
-  badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
-  if (isLoggedIn) {
-    $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
-  }
   e.preventDefault();
   const f = e.target;
 
@@ -839,17 +769,6 @@ document.addEventListener('submit', e => {
     f.reset();
     renderView();
   }
-  // Inside renderSettings(), add this at the bottom of the function:
-  const isLoggedIn = !!cloudSession;
-  $('#cloud-login-form').hidden = isLoggedIn;
-  $('#cloud-active-box').hidden = !isLoggedIn;
-  const badge = $('#cloud-badge');
-  badge.textContent = isLoggedIn ? cloudSession.role : 'Offline Mode';
-  badge.className = 'badge ' + (isLoggedIn ? 'badge-paid' : 'badge-unpaid');
-  if (isLoggedIn) {
-    $('#cloud-info').textContent = 'Connected to ' + cloudSession.shop_name + ' as ' + cloudSession.username + ' (' + cloudSession.role + ')';
-  }
-
 });
 
 loadLocal();
